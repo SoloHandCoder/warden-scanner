@@ -136,6 +136,15 @@ fn split_rules(src: &str) -> (String, Vec<String>) {
     (header, rules)
 }
 
+/// Third-party rules that match common legitimate software and are ignored.
+/// CAPE_Hijackloaderstub matches the small launcher that Squirrel-installed
+/// apps (GitHub Desktop, Proton Mail, Discord and others) put in AppData.
+const NOISY_RULES: &[&str] = &["CAPE_Hijackloaderstub"];
+
+pub fn is_noisy(name: &str) -> bool {
+    NOISY_RULES.iter().any(|r| name.eq_ignore_ascii_case(r))
+}
+
 /// Decide the severity of a matching rule from its metadata and name.
 ///
 /// Order of precedence:
@@ -209,6 +218,12 @@ mod tests {
         let (_rules, stats) = compile_sources(&[src.to_string()]);
         assert_eq!(stats.compiled, 2);
         assert_eq!(stats.skipped, 1);
+    }
+
+    #[test]
+    fn noisy_rules() {
+        assert!(is_noisy("CAPE_Hijackloaderstub"));
+        assert!(!is_noisy("MALPEDIA_Win_Emotet_Auto"));
     }
 
     #[test]

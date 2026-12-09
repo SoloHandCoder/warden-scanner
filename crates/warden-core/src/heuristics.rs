@@ -179,10 +179,10 @@ fn check_pe(path: &Path, data: &[u8], sig: &SignatureStatus, origin: Origin) -> 
     };
     let signed = sig.is_signed();
 
-    if *sig == SignatureStatus::Invalid {
+    if let SignatureStatus::Invalid { reason } = sig {
         hits.push(hit(
             "invalid-signature",
-            "Program has a broken or untrusted digital signature (it may have been tampered with)",
+            format!("Program has a broken digital signature: {reason}"),
         ));
     }
 
@@ -224,7 +224,11 @@ fn check_pe(path: &Path, data: &[u8], sig: &SignatureStatus, origin: Origin) -> 
         }
         // Unsigned code that actually runs from a folder programs rarely live in.
         let lower = path.to_string_lossy().to_ascii_lowercase();
-        if origin != Origin::File && paths::is_risky_location(path) && !lower.contains("\\downloads\\") {
+        if origin != Origin::File
+            && paths::is_risky_location(path)
+            && !lower.contains("\\downloads\\")
+            && !paths::is_known_tool_location(path)
+        {
             let how = if origin == Origin::Startup {
                 "starts with Windows"
             } else {

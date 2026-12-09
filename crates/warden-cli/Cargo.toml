@@ -8,7 +8,7 @@ authors.workspace = true
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
 serde_json = "1.0.157"
-warden-core = { version = "0.1.0", path = "../warden-core" }
+warden-core = { version = "0.1.1", path = "../warden-core" }
 
 [[bin]]
 name = "warden"

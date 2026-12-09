@@ -295,31 +295,19 @@ mod win {
                     });
                     continue;
                 }
-                if unbacked && !jit {
-                    let rwx = mbi.Protect.0 & 0xFF == PAGE_EXECUTE_READWRITE.0;
-                    if data.starts_with(b"MZ") {
-                        hits.push(MemoryHit {
-                            pid: proc.pid,
-                            process: proc.name.clone(),
-                            address: base as u64,
-                            size: size as u64,
-                            severity: Severity::Suspicious,
-                            name: "Memory.InjectedPE".into(),
-                            detail: "A whole program was loaded into memory without a file on disk (code injection)"
-                                .into(),
-                        });
-                    } else if rwx {
-                        hits.push(MemoryHit {
-                            pid: proc.pid,
-                            process: proc.name.clone(),
-                            address: base as u64,
-                            size: size as u64,
-                            severity: Severity::Suspicious,
-                            name: "Memory.RWXCode".into(),
-                            detail: "Writable and executable memory not backed by any file (common with injected code)"
-                                .into(),
-                        });
-                    }
+                // Writable+executable memory on its own is not reported: JIT
+                // compilers in Electron apps, game launchers, .NET and Bun
+                // all create it. A whole program hidden in such memory is.
+                if unbacked && !jit && data.starts_with(b"MZ") {
+                    hits.push(MemoryHit {
+                        pid: proc.pid,
+                        process: proc.name.clone(),
+                        address: base as u64,
+                        size: size as u64,
+                        severity: Severity::Suspicious,
+                        name: "Memory.InjectedPE".into(),
+                        detail: "A whole program was loaded into memory without a file on disk (code injection)".into(),
+                    });
                 }
             }
         }

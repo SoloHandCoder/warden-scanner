@@ -13,8 +13,13 @@ pub enum SignatureStatus {
     Signed { signer: Option<String> },
     /// No signature at all.
     Unsigned,
-    /// A signature exists but is broken, expired-and-untimestamped, or untrusted.
-    Invalid,
+    /// A signature exists but the file was changed after signing, or the
+    /// certificate was revoked or explicitly distrusted.
+    Invalid { reason: String },
+    /// A signature exists but can't be confirmed as trusted (expired without a
+    /// timestamp, self-signed, or the certificate chain couldn't be built
+    /// offline). Treated like an unsigned file, without a finding of its own.
+    Untrusted,
     /// Could not be checked (not on Windows, or the check itself failed).
     Unknown,
 }
@@ -84,6 +89,21 @@ mod win {
     const TRUST_E_NOSIGNATURE: i32 = 0x800B0100u32 as i32;
     const TRUST_E_SUBJECT_FORM_UNKNOWN: i32 = 0x800B0003u32 as i32;
     const TRUST_E_PROVIDER_UNKNOWN: i32 = 0x800B0001u32 as i32;
+    const TRUST_E_BAD_DIGEST: i32 = 0x80096010u32 as i32;
+    const CERT_E_REVOKED: i32 = 0x800B010Cu32 as i32;
+    const TRUST_E_EXPLICIT_DISTRUST: i32 = 0x800B0111u32 as i32;
+
+    /// Map a failed WinVerifyTrust result to a status. Only failures that point
+    /// at tampering or a known-bad certificate count as Invalid.
+    fn failure(code: i32) -> SignatureStatus {
+        let reason = match code {
+            TRUST_E_BAD_DIGEST => "the file was changed after it was signed",
+            CERT_E_REVOKED => "the signing certificate has been revoked",
+            TRUST_E_EXPLICIT_DISTRUST => "the signing certificate is marked as distrusted",
+            _ => return SignatureStatus::Untrusted,
+        };
+        SignatureStatus::Invalid { reason: reason.into() }
+    }
 
     pub fn verify(path: &Path) -> SignatureStatus {
         let wpath = wide(path.as_os_str());
@@ -105,7 +125,7 @@ mod win {
                     .or_else(|| verify_catalog(path, windows::core::w!("SHA1")))
                     .unwrap_or(SignatureStatus::Unsigned)
             }
-            _ => SignatureStatus::Invalid,
+            other => failure(other),
         }
     }
 
@@ -203,7 +223,7 @@ mod win {
                     Some(if code == 0 {
                         SignatureStatus::Signed { signer }
                     } else {
-                        SignatureStatus::Invalid
+                        failure(code)
                     })
                 } else {
                     None

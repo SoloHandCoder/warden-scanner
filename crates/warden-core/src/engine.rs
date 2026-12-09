@@ -73,6 +73,7 @@ impl Engine {
         };
         results
             .matching_rules()
+            .filter(|r| !rules::is_noisy(r.identifier()))
             .map(|r| {
                 let desc = rules::description(&r).unwrap_or_else(|| "Matched a malware detection rule".into());
                 (rules::classify(&r), r.identifier().to_string(), desc)
@@ -157,6 +158,16 @@ impl Engine {
             out.skipped_signed = true;
         } else {
             for (sev, rule, desc) in self.yara_matches(scanner, &data) {
+                // A valid signature from any publisher makes a pattern match
+                // much less certain, so it's reported but not as Malware.
+                // Known-malware hashes above still count as Malware.
+                let (sev, desc) = match sig.signer() {
+                    Some(signer) if sev == Severity::Malware => (
+                        Severity::Suspicious,
+                        format!("{desc} (but the file is validly signed by {signer})"),
+                    ),
+                    _ => (sev, desc),
+                };
                 add(sev, rule.clone(), desc, Detection::Yara { rule });
             }
             for h in heuristics::analyze(path, &data, &sig, origin) {

@@ -113,6 +113,14 @@ pub fn full_scan_roots() -> Vec<PathBuf> {
     }
 }
 
+/// Folders inside app-data where well-known developer tools install unsigned
+/// programs on purpose (for example Python builds managed by uv).
+pub fn is_known_tool_location(path: &Path) -> bool {
+    let p = path.to_string_lossy().to_ascii_lowercase().replace('/', "\\");
+    const MARKERS: &[&str] = &["\\appdata\\roaming\\uv\\python\\", "\\appdata\\local\\uv\\python\\"];
+    MARKERS.iter().any(|m| p.contains(m))
+}
+
 /// Folders that legitimate installed software rarely runs from. An unsigned
 /// program running from here is a classic malware pattern.
 pub fn is_risky_location(path: &Path) -> bool {
@@ -163,5 +171,11 @@ mod tests {
         assert!(is_risky_location(Path::new(r"C:\Users\bob\AppData\Roaming\x\evil.exe")));
         assert!(is_risky_location(Path::new(r"C:\Users\bob\Downloads\setup.exe")));
         assert!(!is_risky_location(Path::new(r"C:\Program Files\App\app.exe")));
+        assert!(is_known_tool_location(Path::new(
+            r"C:\Users\bob\AppData\Roaming\uv\python\cpython-3.12.11-windows-x86_64-none\python.exe"
+        )));
+        assert!(!is_known_tool_location(Path::new(
+            r"C:\Users\bob\AppData\Roaming\x\python.exe"
+        )));
     }
 }
