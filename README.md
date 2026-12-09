@@ -126,6 +126,16 @@ cargo tauri build                            # target\release\bundle\
 
 Run the tests with `cargo test --workspace`. On Windows, extra tests exercise the real Windows APIs: code signatures, startup entries, drives and memory.
 
+## Releasing
+
+Releases are published automatically. To release a new version:
+
+1. Raise the version in `Cargo.toml` (`[workspace.package]`), in both `warden-core` dependency lines, and in `app/src-tauri/tauri.conf.json`.
+2. Describe the changes in `.github/release-notes.md`.
+3. Push to `main`.
+
+When the build passes, CI creates the `v<version>` tag and the GitHub Release and attaches the installers and the CLI. A push that doesn't change the version doesn't publish anything.
+
 ## How it works
 
 ```
