@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/SoloHandCoder/warden-scanner/releases/latest"><img src="https://img.shields.io/github/v/release/SoloHandCoder/warden-scanner" alt="Latest release" /></a>
   <a href="https://github.com/SoloHandCoder/warden-scanner/actions/workflows/ci.yml"><img src="https://github.com/SoloHandCoder/warden-scanner/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 </p>
 
@@ -67,11 +68,11 @@
 
 ## Install
 
-There are no official releases yet. Every push to `main` builds Windows installers on GitHub Actions:
+1. Go to the [latest release](https://github.com/SoloHandCoder/warden-scanner/releases/latest).
+2. Under **Assets**, download `Warden_<version>_x64-setup.exe` (recommended) or the `.msi` installer.
+3. Run it. The installers aren't code-signed yet, so Windows SmartScreen will warn you. Click **More info**, then **Run anyway**.
 
-1. Open the latest successful run on the [Actions page](https://github.com/SoloHandCoder/warden-scanner/actions/workflows/ci.yml).
-2. Download `warden-windows-installers`. It contains an `.exe` (NSIS) installer and an `.msi` installer.
-3. Run either one. The installers aren't code-signed yet, so Windows SmartScreen will warn you. Click **More info**, then **Run anyway**.
+The command-line tool is attached to each release as `warden-cli_<version>_x64.exe`. Builds of the latest `main` are also available from the [Actions page](https://github.com/SoloHandCoder/warden-scanner/actions/workflows/ci.yml) (sign in to GitHub, open a successful run, and download `warden-windows-installers`).
 
 Run Warden **as administrator** for full coverage. Without administrator rights it can't read the memory of every process or every scheduled task, and the app shows a button to restart with the right permissions.
 

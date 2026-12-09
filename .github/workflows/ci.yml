@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -13,6 +14,8 @@ jobs:
   windows:
     name: Windows build and tests
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -65,6 +68,21 @@ jobs:
         with:
           name: warden-cli-windows
           path: target/release/warden.exe
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag.TrimStart('v')
+          $files = @()
+          $files += Get-ChildItem target\release\bundle\nsis\*.exe | ForEach-Object FullName
+          $files += Get-ChildItem target\release\bundle\msi\*.msi | ForEach-Object FullName
+          Copy-Item target\release\warden.exe "warden-cli_${ver}_x64.exe"
+          $files += (Resolve-Path "warden-cli_${ver}_x64.exe").Path
+          gh release create $tag @files --title "Warden $tag" --notes-file .github/release-notes.md
 
   linux:
     name: Linux tests (core)
