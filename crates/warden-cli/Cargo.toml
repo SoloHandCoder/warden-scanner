@@ -3,7 +3,6 @@ name = "warden-cli"
 description = "Command-line interface for the Warden malware scanner"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
 authors.workspace = true
 
 [dependencies]

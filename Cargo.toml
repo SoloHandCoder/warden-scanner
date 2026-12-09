@@ -5,7 +5,6 @@ members = ["crates/warden-core", "crates/warden-cli", "app/src-tauri"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
 authors = ["SoloHandCoder"]
 
 [profile.release]
