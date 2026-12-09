@@ -1,0 +1,16 @@
+[package]
+name = "warden-cli"
+description = "Command-line interface for the Warden malware scanner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+serde_json = "1.0.157"
+warden-core = { version = "0.1.0", path = "../warden-core" }
+
+[[bin]]
+name = "warden"
+path = "src/main.rs"

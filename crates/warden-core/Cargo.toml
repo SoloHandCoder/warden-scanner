@@ -1,0 +1,46 @@
+[package]
+name = "warden-core"
+description = "Scanning engine for the Warden malware scanner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", features = ["serde"] }
+dirs = "7.0.0"
+flate2 = "1.1.11"
+goblin = "0.10.7"
+hex = "0.4.3"
+rand = "0.10.4"
+rayon = "1.12.0"
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.10"
+sysinfo = "0.40.5"
+thiserror = "2.0.21"
+ureq = "3.6.0"
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+walkdir = "2"
+yara-x = "1.25.0"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Memory",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+] }
+winreg = "0.56.0"
+
+[dev-dependencies]
+tempfile = "3.27.0"

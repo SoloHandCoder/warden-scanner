@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = ["crates/warden-core", "crates/warden-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["SoloHandCoder"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
