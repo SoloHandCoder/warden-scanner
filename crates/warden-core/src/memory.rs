@@ -33,13 +33,38 @@ pub struct MemoryStats {
 /// Programs that legitimately create executable memory at runtime (JIT
 /// compilers). Without a YARA match, their unbacked code is not reported.
 const JIT_PROCESSES: &[&str] = &[
-    "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "msedgewebview2.exe",
-    "java.exe", "javaw.exe", "node.exe", "code.exe", "discord.exe", "slack.exe", "teams.exe", "ms-teams.exe",
-    "spotify.exe", "steamwebhelper.exe", "electron.exe", "dotnet.exe", "unity.exe", "devenv.exe",
+    "chrome.exe",
+    "msedge.exe",
+    "firefox.exe",
+    "brave.exe",
+    "opera.exe",
+    "vivaldi.exe",
+    "msedgewebview2.exe",
+    "java.exe",
+    "javaw.exe",
+    "node.exe",
+    "code.exe",
+    "discord.exe",
+    "slack.exe",
+    "teams.exe",
+    "ms-teams.exe",
+    "spotify.exe",
+    "steamwebhelper.exe",
+    "electron.exe",
+    "dotnet.exe",
+    "unity.exe",
+    "devenv.exe",
 ];
 
 /// DLLs that mean a process hosts a JIT runtime (.NET, Java, Chromium/V8).
-const JIT_MODULES: &[&str] = &["clr.dll", "coreclr.dll", "jvm.dll", "libcef.dll", "v8.dll", "mono-2.0-bdwgc.dll"];
+const JIT_MODULES: &[&str] = &[
+    "clr.dll",
+    "coreclr.dll",
+    "jvm.dll",
+    "libcef.dll",
+    "v8.dll",
+    "mono-2.0-bdwgc.dll",
+];
 
 pub fn is_jit_process(name: &str) -> bool {
     JIT_PROCESSES.iter().any(|p| name.eq_ignore_ascii_case(p))
@@ -88,7 +113,12 @@ pub fn compare_headers(memory: &[u8], disk: &[u8]) -> Option<String> {
     if mem.coff_header.number_of_sections != file.coff_header.number_of_sections {
         diffs.push("section count");
     }
-    (!diffs.is_empty()).then(|| format!("Program in memory does not match its file on disk ({})", diffs.join(", ")))
+    (!diffs.is_empty()).then(|| {
+        format!(
+            "Program in memory does not match its file on disk ({})",
+            diffs.join(", ")
+        )
+    })
 }
 
 #[cfg(windows)]
@@ -197,7 +227,12 @@ mod win {
             let mut mbi = MEMORY_BASIC_INFORMATION::default();
             loop {
                 let got = unsafe {
-                    VirtualQueryEx(h.0, Some(addr as *const _), &mut mbi, size_of::<MEMORY_BASIC_INFORMATION>())
+                    VirtualQueryEx(
+                        h.0,
+                        Some(addr as *const _),
+                        &mut mbi,
+                        size_of::<MEMORY_BASIC_INFORMATION>(),
+                    )
                 };
                 if got == 0 {
                     break;
@@ -218,7 +253,16 @@ mod win {
                 if !unbacked && !deep {
                     continue;
                 }
-                let Some(data) = read(h.0, base, size.min(MAX_REGION)) else { continue };
+                let Some(data) = read(h.0, base, size.min(MAX_REGION)) else {
+                    continue;
+                };
+                // JIT runtimes (browsers, .NET, Java) create lots of unbacked
+                // code. Rule-scanning all of it would make the quick scan very
+                // slow, so in those processes only whole injected programs are
+                // examined.
+                if jit && unbacked && !data.starts_with(b"MZ") {
+                    continue;
+                }
                 stats.regions_scanned += 1;
                 stats.bytes_scanned += data.len() as u64;
 
@@ -245,7 +289,8 @@ mod win {
                             size: size as u64,
                             severity: Severity::Suspicious,
                             name: "Memory.InjectedPE".into(),
-                            detail: "A whole program was loaded into memory without a file on disk (code injection)".into(),
+                            detail: "A whole program was loaded into memory without a file on disk (code injection)"
+                                .into(),
                         });
                     } else if rwx {
                         hits.push(MemoryHit {
@@ -255,7 +300,8 @@ mod win {
                             size: size as u64,
                             severity: Severity::Suspicious,
                             name: "Memory.RWXCode".into(),
-                            detail: "Writable and executable memory not backed by any file (common with injected code)".into(),
+                            detail: "Writable and executable memory not backed by any file (common with injected code)"
+                                .into(),
                         });
                     }
                 }

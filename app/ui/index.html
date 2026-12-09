@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Warden</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="assets/logo.svg" alt="" class="brand-logo" />
+      <div>
+        <div class="brand-name">Warden</div>
+        <div class="brand-sub" id="version">Malware scanner</div>
+      </div>
+    </div>
+    <nav>
+      <button class="nav-item active" data-page="dashboard">
+        <svg viewBox="0 0 24 24"><path d="M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg>Dashboard
+      </button>
+      <button class="nav-item" data-page="scan">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>Scan
+        <span class="nav-badge hidden" id="nav-scan-badge"></span>
+      </button>
+      <button class="nav-item" data-page="quarantine">
+        <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Quarantine
+        <span class="nav-count" id="nav-q-count"></span>
+      </button>
+      <button class="nav-item" data-page="settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Settings
+      </button>
+    </nav>
+    <div class="sidebar-foot" id="db-foot">
+      <div class="foot-label">Threat data</div>
+      <div class="foot-value" id="foot-update">Loading…</div>
+    </div>
+  </aside>
+
+  <main>
+    <!-- Admin banner -->
+    <div class="banner hidden" id="admin-banner">
+      <svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>
+      <span>Warden is not running as administrator, so it can't check every process, memory region and scheduled task.</span>
+      <button class="btn btn-small" id="btn-admin">Restart as administrator</button>
+    </div>
+
+    <!-- Dashboard -->
+    <section class="page active" id="page-dashboard">
+      <div class="hero" id="hero">
+        <div class="hero-shield" id="hero-shield">
+          <svg viewBox="0 0 24 24" id="hero-icon"><path d="M12 2l8 3v6c0 5-3.5 9.5-8 11-4.5-1.5-8-6-8-11V5z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+        </div>
+        <div class="hero-text">
+          <h1 id="hero-title">Checking…</h1>
+          <p id="hero-sub"></p>
+        </div>
+        <div class="hero-actions">
+          <button class="btn btn-primary btn-large" id="btn-quick">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>Scan now
+          </button>
+          <button class="btn btn-ghost hidden" id="btn-review">Review threats</button>
+        </div>
+      </div>
+
+      <div class="tiles">
+        <div class="tile">
+          <div class="tile-label">Last scan</div>
+          <div class="tile-value" id="tile-scan">Never</div>
+          <div class="tile-sub" id="tile-scan-sub">Run a quick scan to check your PC</div>
+        </div>
+        <div class="tile">
+          <div class="tile-label">Threat data</div>
+          <div class="tile-value" id="tile-db">–</div>
+          <div class="tile-sub" id="tile-db-sub"></div>
+        </div>
+        <div class="tile">
+          <div class="tile-label">Quarantine</div>
+          <div class="tile-value" id="tile-q">0 items</div>
+          <div class="tile-sub">Neutralised files you can restore or delete</div>
+        </div>
+      </div>
+
+      <h2 class="section-title">What Warden checks</h2>
+      <div class="checks">
+        <div class="check"><span class="dot"></span><div><b>Known malware</b><p>File fingerprints matched against MalwareBazaar's database</p></div></div>
+        <div class="check"><span class="dot"></span><div><b>Detection rules</b><p>Thousands of YARA rules that recognise malware families</p></div></div>
+        <div class="check"><span class="dot"></span><div><b>Suspicious behaviour</b><p>Fake extensions, packed programs, auto-running macros, dangerous scripts</p></div></div>
+        <div class="check"><span class="dot"></span><div><b>Startup entries</b><p>Registry Run keys, services, scheduled tasks and logon hijacks</p></div></div>
+        <div class="check"><span class="dot"></span><div><b>Memory</b><p>Injected code and hollowed processes in running programs</p></div></div>
+        <div class="check"><span class="dot"></span><div><b>Hosts file</b><p>Redirected banking, update and security websites</p></div></div>
+      </div>
+    </section>
+
+    <!-- Scan -->
+    <section class="page" id="page-scan">
+      <div id="scan-choose">
+        <h1 class="page-title">Scan</h1>
+        <p class="page-sub">Choose how thoroughly Warden should check your PC.</p>
+        <div class="scan-cards">
+          <button class="scan-card" data-kind="quick">
+            <div class="scan-card-icon"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div>
+            <div class="scan-card-title">Quick scan</div>
+            <div class="scan-card-text">Places malware usually hides: Downloads, Desktop, Temp, AppData, plus running programs, startup entries, memory and the hosts file.</div>
+            <div class="scan-card-meta">About 1–3 minutes</div>
+          </button>
+          <button class="scan-card" data-kind="full">
+            <div class="scan-card-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></div>
+            <div class="scan-card-title">Full scan</div>
+            <div class="scan-card-text">Every program, script and document on every drive, plus everything the quick scan checks.</div>
+            <div class="scan-card-meta">Can take an hour or more</div>
+          </button>
+          <button class="scan-card" data-kind="custom">
+            <div class="scan-card-icon"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg></div>
+            <div class="scan-card-title">Custom scan</div>
+            <div class="scan-card-text">Pick specific files or folders, like a USB drive or a download you're unsure about.</div>
+            <div class="scan-card-meta">Depends on size</div>
+          </button>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" id="opt-memory" checked />
+          <span class="toggle"></span>
+          <span><b>Scan memory</b> during quick and full scans (looks for injected code in running programs)</span>
+        </label>
+      </div>
+
+      <div id="scan-custom" class="hidden">
+        <h1 class="page-title">Custom scan</h1>
+        <p class="page-sub">Add the files and folders you want to check.</p>
+        <div class="card">
+          <div class="path-list" id="custom-paths"><div class="empty-small">Nothing selected yet.</div></div>
+          <div class="row gap">
+            <button class="btn" id="btn-add-folders">Add folders</button>
+            <button class="btn" id="btn-add-files">Add files</button>
+            <div class="spacer"></div>
+            <button class="btn btn-ghost" id="btn-custom-back">Back</button>
+            <button class="btn btn-primary" id="btn-custom-start" disabled>Start scan</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="scan-running" class="hidden">
+        <div class="run-head">
+          <div class="radar"><div class="radar-sweep"></div><img src="assets/logo.svg" alt="" /></div>
+          <div class="run-info">
+            <h1 id="run-title">Quick scan in progress</h1>
+            <div class="run-current" id="run-current">Preparing…</div>
+            <div class="steps" id="run-steps"></div>
+          </div>
+          <button class="btn btn-ghost" id="btn-cancel">Cancel</button>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="stat-value" id="run-files">0</div><div class="stat-label">Files checked</div></div>
+          <div class="stat"><div class="stat-value" id="run-bytes">0 MB</div><div class="stat-label">Data scanned</div></div>
+          <div class="stat"><div class="stat-value" id="run-time">0:00</div><div class="stat-label">Elapsed</div></div>
+          <div class="stat danger"><div class="stat-value" id="run-threats">0</div><div class="stat-label">Threats found</div></div>
+        </div>
+        <div class="live-findings" id="live-findings"></div>
+      </div>
+
+      <div id="scan-results" class="hidden">
+        <div class="result-head" id="result-head"></div>
+        <div class="notes" id="result-notes"></div>
+        <div class="card flush hidden" id="result-card">
+          <div class="table-tools">
+            <label class="check-all"><input type="checkbox" id="check-all" /> Select all</label>
+            <div class="spacer"></div>
+            <button class="btn btn-ghost" id="btn-ignore">Ignore selected</button>
+            <button class="btn btn-danger" id="btn-quarantine">Quarantine selected</button>
+          </div>
+          <div id="findings"></div>
+        </div>
+        <div class="row gap end">
+          <button class="btn" id="btn-new-scan">New scan</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quarantine -->
+    <section class="page" id="page-quarantine">
+      <h1 class="page-title">Quarantine</h1>
+      <p class="page-sub">These files are encrypted so they can't run. Restore anything Warden got wrong, or delete it for good.</p>
+      <div class="card flush" id="q-card"><div id="q-list"></div></div>
+    </section>
+
+    <!-- Settings -->
+    <section class="page" id="page-settings">
+      <h1 class="page-title">Settings</h1>
+      <div class="card">
+        <h3>Threat data</h3>
+        <div class="kv"><span>Known-malware hashes</span><b id="set-hashes">–</b></div>
+        <div class="kv"><span>YARA rules</span><b id="set-rules">–</b></div>
+        <div class="kv"><span>Last updated</span><b id="set-updated">–</b></div>
+        <div class="update-log hidden" id="update-log"></div>
+        <div class="row gap">
+          <button class="btn btn-primary" id="btn-update">Update now</button>
+          <div class="spacer"></div>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" id="set-auto" checked />
+          <span class="toggle"></span>
+          <span><b>Update automatically</b> once a day when Warden starts</span>
+        </label>
+      </div>
+      <div class="card">
+        <h3>abuse.ch Auth-Key <span class="muted">(optional)</span></h3>
+        <p class="muted">MalwareBazaar may require a free key for downloads. Get one at <span class="mono">auth.abuse.ch</span> and paste it here.</p>
+        <div class="row gap">
+          <input type="password" id="set-key" placeholder="Paste your Auth-Key" autocomplete="off" spellcheck="false" />
+          <button class="btn" id="btn-save-key">Save</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>About</h3>
+        <div class="kv"><span>Version</span><b id="set-version">–</b></div>
+        <div class="kv"><span>Data folder</span><b class="mono" id="set-dir">–</b></div>
+        <p class="muted small">Warden is a second-opinion scanner. Keep Windows Defender switched on as well.</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+  <dialog id="confirm">
+    <h3 id="confirm-title"></h3>
+    <p id="confirm-text"></p>
+    <div class="row gap end">
+      <button class="btn btn-ghost" value="cancel" id="confirm-no">Cancel</button>
+      <button class="btn btn-danger" value="ok" id="confirm-yes">OK</button>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

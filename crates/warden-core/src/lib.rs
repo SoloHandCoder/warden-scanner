@@ -30,6 +30,11 @@ pub mod updater;
 #[cfg(windows)]
 pub mod winutil;
 
+#[cfg(test)]
+mod testutil;
+#[cfg(all(test, windows))]
+mod windows_tests;
+
 pub use engine::Engine;
 pub use model::*;
 pub use scan::{run_scan, NoObserver, ScanObserver, ScanOptions};

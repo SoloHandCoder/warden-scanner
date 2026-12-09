@@ -11,9 +11,7 @@ pub fn data_dir() -> PathBuf {
     if let Some(dir) = env::var_os("WARDEN_DATA_DIR") {
         return PathBuf::from(dir);
     }
-    dirs::data_local_dir()
-        .unwrap_or_else(env::temp_dir)
-        .join("Warden")
+    dirs::data_local_dir().unwrap_or_else(env::temp_dir).join("Warden")
 }
 
 pub fn signatures_dir() -> PathBuf {
@@ -129,7 +127,12 @@ pub fn is_risky_location(path: &Path) -> bool {
         "\\$recycle.bin\\",
     ];
     MARKERS.iter().any(|m| p.contains(m))
-        || p.starts_with(&env::temp_dir().to_string_lossy().to_ascii_lowercase().replace('/', "\\"))
+        || p.starts_with(
+            &env::temp_dir()
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .replace('/', "\\"),
+        )
 }
 
 /// Folders a full scan should skip: Warden's own data (quarantine holds

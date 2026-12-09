@@ -32,28 +32,27 @@ impl RuleSet {
     /// Compile the built-in rules only.
     pub fn builtin() -> Self {
         let (rules, stats) = compile_sources(&[builtin_source()]);
-        RuleSet { rules, count: stats.compiled }
+        RuleSet {
+            rules,
+            count: stats.compiled,
+        }
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        let raw = self
-            .rules
-            .serialize()
-            .map_err(|e| io::Error::other(e.to_string()))?;
+        let raw = self.rules.serialize().map_err(|e| io::Error::other(e.to_string()))?;
         let mut data = (self.count as u64).to_le_bytes().to_vec();
         data.extend_from_slice(&raw);
         crate::paths::write_atomic(path, &obfuscate::encode(&data))
     }
 
     pub fn load(path: &Path) -> io::Result<Self> {
-        let data = obfuscate::decode(&fs::read(path)?)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let data = obfuscate::decode(&fs::read(path)?).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         if data.len() < 8 {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "rule file is truncated"));
         }
         let count = u64::from_le_bytes(data[..8].try_into().unwrap()) as usize;
-        let rules = Rules::deserialize(&data[8..])
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+        let rules =
+            Rules::deserialize(&data[8..]).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
         Ok(RuleSet { rules, count })
     }
 }
@@ -111,9 +110,15 @@ fn split_rules(src: &str) -> (String, Vec<String>) {
             header.push('\n');
             continue;
         }
-        let starts_rule = ["rule ", "private rule ", "global rule ", "global private rule ", "private global rule "]
-            .iter()
-            .any(|p| line.starts_with(p));
+        let starts_rule = [
+            "rule ",
+            "private rule ",
+            "global rule ",
+            "global private rule ",
+            "private global rule ",
+        ]
+        .iter()
+        .any(|p| line.starts_with(p));
         if starts_rule {
             if let Some(r) = current.take() {
                 rules.push(r);
@@ -209,7 +214,10 @@ mod tests {
     #[test]
     fn name_classification() {
         assert_eq!(classify_name("SIGNATURE_BASE_HKTL_Mimikatz", Some(75)), Severity::Pup);
-        assert_eq!(classify_name("DITEKSHEN_INDICATOR_Suspicious", Some(75)), Severity::Suspicious);
+        assert_eq!(
+            classify_name("DITEKSHEN_INDICATOR_Suspicious", Some(75)),
+            Severity::Suspicious
+        );
         assert_eq!(classify_name("MALPEDIA_Win_Emotet_Auto", Some(75)), Severity::Malware);
         assert_eq!(classify_name("X_Something", Some(65)), Severity::Suspicious);
     }

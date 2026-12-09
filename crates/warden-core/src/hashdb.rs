@@ -54,9 +54,7 @@ impl HashDb {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let found = line
-                .split(|c: char| !c.is_ascii_hexdigit())
-                .find_map(parse_hex);
+            let found = line.split(|c: char| !c.is_ascii_hexdigit()).find_map(parse_hex);
             if let Some(h) = found {
                 self.hashes.push(h);
             }
@@ -81,8 +79,7 @@ impl HashDb {
     }
 
     pub fn load(path: &Path) -> io::Result<Self> {
-        let raw = obfuscate::decode(&fs::read(path)?)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let raw = obfuscate::decode(&fs::read(path)?).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         if raw.len() % 32 != 0 {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "hash database is truncated"));
         }

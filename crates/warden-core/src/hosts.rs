@@ -19,13 +19,47 @@ pub fn hosts_path() -> PathBuf {
 /// Sites malware commonly redirects (to phish) or blocks (to stop updates
 /// and security tools). Subdomains match too.
 const WATCHED: &[&str] = &[
-    "microsoft.com", "windowsupdate.com", "windows.com", "live.com", "office.com", "bing.com",
-    "google.com", "gmail.com", "youtube.com", "facebook.com", "instagram.com", "twitter.com", "x.com",
-    "apple.com", "icloud.com", "amazon.com", "paypal.com", "ebay.com", "github.com", "discord.com",
-    "steampowered.com", "steamcommunity.com", "roblox.com", "epicgames.com", "chase.com",
-    "bankofamerica.com", "wellsfargo.com", "coinbase.com", "binance.com",
-    "virustotal.com", "malwarebytes.com", "kaspersky.com", "avast.com", "avg.com", "eset.com",
-    "bitdefender.com", "norton.com", "mcafee.com", "sophos.com", "trendmicro.com", "abuse.ch",
+    "microsoft.com",
+    "windowsupdate.com",
+    "windows.com",
+    "live.com",
+    "office.com",
+    "bing.com",
+    "google.com",
+    "gmail.com",
+    "youtube.com",
+    "facebook.com",
+    "instagram.com",
+    "twitter.com",
+    "x.com",
+    "apple.com",
+    "icloud.com",
+    "amazon.com",
+    "paypal.com",
+    "ebay.com",
+    "github.com",
+    "discord.com",
+    "steampowered.com",
+    "steamcommunity.com",
+    "roblox.com",
+    "epicgames.com",
+    "chase.com",
+    "bankofamerica.com",
+    "wellsfargo.com",
+    "coinbase.com",
+    "binance.com",
+    "virustotal.com",
+    "malwarebytes.com",
+    "kaspersky.com",
+    "avast.com",
+    "avg.com",
+    "eset.com",
+    "bitdefender.com",
+    "norton.com",
+    "mcafee.com",
+    "sophos.com",
+    "trendmicro.com",
+    "abuse.ch",
 ];
 
 fn is_watched(domain: &str) -> bool {
@@ -53,7 +87,11 @@ pub fn analyze(text: &str) -> Vec<Hit> {
             } else {
                 format!("Hosts file sends {domain} to {ip} instead of the real site")
             };
-            hits.push(Hit { severity: Severity::Suspicious, check: "hosts", detail });
+            hits.push(Hit {
+                severity: Severity::Suspicious,
+                check: "hosts",
+                detail,
+            });
         }
     }
     hits

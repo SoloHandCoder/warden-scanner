@@ -106,7 +106,16 @@ impl ScanObserver for Console {
         };
         let cur = p.current.as_deref().unwrap_or("");
         let cur: String = if cur.chars().count() > 60 {
-            format!("...{}", cur.chars().rev().take(57).collect::<Vec<_>>().into_iter().rev().collect::<String>())
+            format!(
+                "...{}",
+                cur.chars()
+                    .rev()
+                    .take(57)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect::<String>()
+            )
         } else {
             cur.to_string()
         };
@@ -158,7 +167,13 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<ExitCode, String> {
     match cli.command {
-        Command::Scan { kind, no_memory, quarantine: auto_q, json, threads } => {
+        Command::Scan {
+            kind,
+            no_memory,
+            quarantine: auto_q,
+            json,
+            threads,
+        } => {
             let kind = match kind {
                 ScanCmd::Quick => ScanKind::Quick,
                 ScanCmd::Full => ScanKind::Full,
@@ -175,8 +190,15 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     eprintln!("Threat data is out of date. Run `warden update` for the best protection.");
                 }
             }
-            let console = Console { tty: std::io::stderr().is_terminal(), quiet: json, last_len: Mutex::new(0) };
-            let options = ScanOptions { memory: !no_memory, threads };
+            let console = Console {
+                tty: std::io::stderr().is_terminal(),
+                quiet: json,
+                last_len: Mutex::new(0),
+            };
+            let options = ScanOptions {
+                memory: !no_memory,
+                threads,
+            };
             let cancel = AtomicBool::new(false);
             let report = run_scan(&engine, kind, &options, &console, &cancel);
 
@@ -223,11 +245,18 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     println!("Scan was cancelled.");
                 }
             }
-            Ok(if report.findings.is_empty() { ExitCode::SUCCESS } else { ExitCode::from(1) })
+            Ok(if report.findings.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            })
         }
         Command::Update => {
             let state = updater::update(&|msg| eprintln!("{msg}"))?;
-            println!("{} hashes, {} rules ({} skipped as incompatible).", state.hash_count, state.rule_count, state.rules_skipped);
+            println!(
+                "{} hashes, {} rules ({} skipped as incompatible).",
+                state.hash_count, state.rule_count, state.rules_skipped
+            );
             for e in &state.errors {
                 println!("Warning: {e}");
             }
@@ -236,7 +265,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Command::ImportRules { file } => {
             eprintln!("Compiling rules...");
             let s = updater::import_rules(&file)?;
-            println!("Installed {} rules ({} skipped as incompatible).", s.rule_count, s.rules_skipped);
+            println!(
+                "Installed {} rules ({} skipped as incompatible).",
+                s.rule_count, s.rules_skipped
+            );
             Ok(ExitCode::SUCCESS)
         }
         Command::ImportHashes { file } => {
@@ -275,12 +307,17 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             println!("Data folder:     {}", warden_core::paths::data_dir().display());
             println!(
                 "Last update:     {}",
-                s.last_update.map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or("never".into())
+                s.last_update
+                    .map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string())
+                    .unwrap_or("never".into())
             );
             println!("Malware hashes:  {}", engine.hashes.len());
             println!("YARA rules:      {}", engine.rules.count);
             println!("Quarantined:     {}", quarantine::list().len());
-            println!("Administrator:   {}", if warden_core::is_elevated() { "yes" } else { "no" });
+            println!(
+                "Administrator:   {}",
+                if warden_core::is_elevated() { "yes" } else { "no" }
+            );
             for e in &s.errors {
                 println!("Last error:      {e}");
             }

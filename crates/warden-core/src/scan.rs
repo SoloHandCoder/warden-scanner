@@ -35,7 +35,10 @@ pub struct ScanOptions {
 
 impl Default for ScanOptions {
     fn default() -> Self {
-        ScanOptions { memory: true, threads: 0 }
+        ScanOptions {
+            memory: true,
+            threads: 0,
+        }
     }
 }
 
@@ -175,11 +178,17 @@ pub fn run_scan(
         ScanKind::Quick => paths::quick_scan_targets(),
         ScanKind::Full => paths::full_scan_roots()
             .into_iter()
-            .map(|path| ScanTarget { path, max_depth: usize::MAX })
+            .map(|path| ScanTarget {
+                path,
+                max_depth: usize::MAX,
+            })
             .collect(),
         ScanKind::Custom { paths } => paths
             .iter()
-            .map(|p| ScanTarget { path: p.clone(), max_depth: usize::MAX })
+            .map(|p| ScanTarget {
+                path: p.clone(),
+                max_depth: usize::MAX,
+            })
             .collect(),
     };
     if !state.cancelled() {
@@ -223,14 +232,26 @@ fn scan_memory(state: &State, notes: &mut Vec<String>) {
     for h in hits {
         let mut f = Finding::new(h.severity, Category::Memory, h.name.clone());
         f.pid = Some(h.pid);
-        f.details.push(format!("{} (PID {}) at 0x{:X}, {} KB", h.process, h.pid, h.address, h.size / 1024));
+        f.details.push(format!(
+            "{} (PID {}) at 0x{:X}, {} KB",
+            h.process,
+            h.pid,
+            h.address,
+            h.size / 1024
+        ));
         f.details.push(h.detail);
         f.detections.push(if h.name.starts_with("Memory.") {
-            Detection::Heuristic { check: h.name.trim_start_matches("Memory.").to_lowercase() }
+            Detection::Heuristic {
+                check: h.name.trim_start_matches("Memory.").to_lowercase(),
+            }
         } else {
             Detection::Yara { rule: h.name }
         });
-        if let Some(p) = processes::list().into_iter().find(|p| p.pid == h.pid).and_then(|p| p.exe) {
+        if let Some(p) = processes::list()
+            .into_iter()
+            .find(|p| p.pid == h.pid)
+            .and_then(|p| p.exe)
+        {
             f.path = Some(p);
         }
         state.add(f);
@@ -258,7 +279,8 @@ fn scan_processes(state: &State) {
         if let Some(mut f) = out.finding {
             f.pid = Some(procs[0].pid);
             let pids: Vec<String> = procs.iter().map(|p| p.pid.to_string()).collect();
-            f.details.insert(0, format!("Running as {} (PID {})", procs[0].name, pids.join(", ")));
+            f.details
+                .insert(0, format!("Running as {} (PID {})", procs[0].name, pids.join(", ")));
             state.add(f);
         }
     }
@@ -282,8 +304,13 @@ fn scan_startup(state: &State) {
                 out.finding
             });
             if let Some(f) = result.clone() {
-                let mut f = Finding { id: uuid::Uuid::new_v4().to_string(), category: Category::Startup, ..f };
-                f.details.insert(0, format!("Starts automatically: {}", entry.describe()));
+                let mut f = Finding {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    category: Category::Startup,
+                    ..f
+                };
+                f.details
+                    .insert(0, format!("Starts automatically: {}", entry.describe()));
                 f.startup = Some(entry.clone());
                 state.add(f);
                 reported = true;
@@ -366,9 +393,10 @@ mod tests {
     #[test]
     fn custom_scan_finds_eicar_and_suspicious_script() {
         let dir = tempfile::tempdir().unwrap();
-        let eicar: Vec<u8> = r"*H+H$!ELIF-TSET-SURIVITNA-DRADNATS-RACIE$}7)CC7)^P(45XZP\4[PA@%P!O5X".bytes().rev().collect();
         std::fs::create_dir_all(dir.path().join("sub/deeper")).unwrap();
-        std::fs::write(dir.path().join("sub/deeper/test.com"), eicar).unwrap();
+        if !crate::testutil::write_eicar(&dir.path().join("sub/deeper/test.com")) {
+            return;
+        }
         std::fs::write(dir.path().join("invoice.pdf.exe"), b"MZ not really a program").unwrap();
         std::fs::write(dir.path().join("readme.txt"), b"hi").unwrap();
 
@@ -377,7 +405,9 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let report = run_scan(
             &engine,
-            ScanKind::Custom { paths: vec![dir.path().to_path_buf()] },
+            ScanKind::Custom {
+                paths: vec![dir.path().to_path_buf()],
+            },
             &ScanOptions::default(),
             &observer,
             &cancel,
@@ -399,7 +429,9 @@ mod tests {
         let cancel = AtomicBool::new(true);
         let report = run_scan(
             &engine,
-            ScanKind::Custom { paths: vec![dir.path().to_path_buf()] },
+            ScanKind::Custom {
+                paths: vec![dir.path().to_path_buf()],
+            },
             &ScanOptions::default(),
             &NoObserver,
             &cancel,

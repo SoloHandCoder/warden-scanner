@@ -64,7 +64,12 @@ pub fn quarantine_file(path: &Path, threat_name: &str, severity: Severity) -> Re
     quarantine_file_in(&paths::quarantine_dir(), path, threat_name, severity)
 }
 
-pub fn quarantine_file_in(dir: &Path, path: &Path, threat_name: &str, severity: Severity) -> Result<QuarantineItem, String> {
+pub fn quarantine_file_in(
+    dir: &Path,
+    path: &Path,
+    threat_name: &str,
+    severity: Severity,
+) -> Result<QuarantineItem, String> {
     fs::create_dir_all(dir).map_err(|e| format!("cannot create quarantine folder: {e}"))?;
     let mut data = fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let sha = hex::encode(sha256_bytes(&data));
@@ -154,7 +159,10 @@ pub fn handle_finding_in(dir: &Path, f: &Finding) -> ActionResult {
         Category::Hosts => {
             return result(
                 false,
-                format!("Edit {} and remove the line by hand", crate::hosts::hosts_path().display()),
+                format!(
+                    "Edit {} and remove the line by hand",
+                    crate::hosts::hosts_path().display()
+                ),
                 None,
             );
         }
@@ -186,7 +194,14 @@ pub fn handle_finding_in(dir: &Path, f: &Finding) -> ActionResult {
                 let (_, meta) = item_paths(dir, &item.id);
                 let _ = save_meta(&meta, &item);
             }
-            notes.insert(0, if item.pending_reboot { "quarantined (finishes at restart)".into() } else { "quarantined".to_string() });
+            notes.insert(
+                0,
+                if item.pending_reboot {
+                    "quarantined (finishes at restart)".into()
+                } else {
+                    "quarantined".to_string()
+                },
+            );
             result(true, notes.join("; "), Some(item))
         }
         Err(e) => {
@@ -243,7 +258,10 @@ pub fn restore_in(dir: &Path, id: &str) -> Result<PathBuf, String> {
     let mut target = original.clone();
     if target.exists() {
         let stem = original.file_stem().unwrap_or_default().to_string_lossy();
-        let ext = original.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+        let ext = original
+            .extension()
+            .map(|e| format!(".{}", e.to_string_lossy()))
+            .unwrap_or_default();
         target = original.with_file_name(format!("{stem} (restored){ext}"));
     }
     if let Some(parent) = target.parent() {

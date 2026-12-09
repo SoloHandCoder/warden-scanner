@@ -15,7 +15,8 @@ use std::path::PathBuf;
 
 pub const MALWAREBAZAAR_FULL: &str = "https://bazaar.abuse.ch/export/txt/sha256/full/";
 pub const MALWAREBAZAAR_RECENT: &str = "https://bazaar.abuse.ch/export/txt/sha256/recent/";
-pub const YARA_FORGE_CORE: &str = "https://github.com/YARAHQ/yara-forge/releases/latest/download/yara-forge-rules-core.zip";
+pub const YARA_FORGE_CORE: &str =
+    "https://github.com/YARAHQ/yara-forge/releases/latest/download/yara-forge-rules-core.zip";
 
 /// User settings that affect updates.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,7 +36,10 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { auto_update: true, abuse_ch_auth_key: None }
+        Settings {
+            auto_update: true,
+            abuse_ch_auth_key: None,
+        }
     }
 }
 
@@ -91,7 +95,13 @@ impl UpdateState {
 }
 
 fn agent() -> ureq::Agent {
+    // Trust the operating system's certificate store (on Windows, the same one
+    // the browser uses), so downloads also work behind HTTPS-inspecting proxies.
+    let tls = ureq::tls::TlsConfig::builder()
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
     ureq::Agent::config_builder()
+        .tls_config(tls)
         .timeout_global(Some(std::time::Duration::from_secs(600)))
         .user_agent(concat!("Warden-Scanner/", env!("CARGO_PKG_VERSION")))
         .build()
@@ -150,7 +160,9 @@ pub fn update(status: &dyn Fn(&str)) -> Result<UpdateState, String> {
     let hash_path = dir.join("hashes.db");
     let existing = HashDb::load(&hash_path).ok();
     let need_full = existing.is_none()
-        || state.last_full_hash_update.is_none_or(|t| Utc::now() - t > Duration::days(7));
+        || state
+            .last_full_hash_update
+            .is_none_or(|t| Utc::now() - t > Duration::days(7));
     let hash_result = (|| -> Result<HashDb, String> {
         let mut db = if need_full {
             status("Downloading the full MalwareBazaar hash list (this can take a few minutes)...");
@@ -176,7 +188,10 @@ pub fn update(status: &dyn Fn(&str)) -> Result<UpdateState, String> {
         }
         db.finish();
         if db.len() < 1000 {
-            return Err(format!("hash list looks wrong ({} hashes); keeping the old one", db.len()));
+            return Err(format!(
+                "hash list looks wrong ({} hashes); keeping the old one",
+                db.len()
+            ));
         }
         Ok(db)
     })();
@@ -192,7 +207,11 @@ pub fn update(status: &dyn Fn(&str)) -> Result<UpdateState, String> {
         Err(e) => {
             state.errors.push(format!(
                 "Malware hashes: {e}{}",
-                if key.is_none() { " (abuse.ch may require a free Auth-Key; add one in Settings)" } else { "" }
+                if key.is_none() {
+                    " (abuse.ch may require a free Auth-Key; add one in Settings)"
+                } else {
+                    ""
+                }
             ));
             state.hash_count = existing.map(|d| d.len()).unwrap_or(0);
         }
@@ -236,7 +255,13 @@ pub fn compile_rule_package(data: Vec<u8>) -> Result<(RuleSet, usize), String> {
     if stats.compiled < 10 {
         return Err("rule package compiled to almost nothing; keeping the old rules".into());
     }
-    Ok((RuleSet { rules: compiled, count: stats.compiled }, stats.skipped))
+    Ok((
+        RuleSet {
+            rules: compiled,
+            count: stats.compiled,
+        },
+        stats.skipped,
+    ))
 }
 
 /// Install rules from a local file instead of downloading them. The file can be
@@ -244,7 +269,8 @@ pub fn compile_rule_package(data: Vec<u8>) -> Result<(RuleSet, usize), String> {
 pub fn import_rules(path: &std::path::Path) -> Result<UpdateState, String> {
     let data = fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let (set, skipped) = compile_rule_package(data)?;
-    set.save(&paths::signatures_dir().join("rules.db")).map_err(|e| e.to_string())?;
+    set.save(&paths::signatures_dir().join("rules.db"))
+        .map_err(|e| e.to_string())?;
     let mut state = UpdateState::load();
     state.rule_count = set.count;
     state.rules_skipped = skipped;
@@ -283,21 +309,29 @@ mod tests {
         let mut buf = Cursor::new(Vec::new());
         {
             let mut z = zip::ZipWriter::new(&mut buf);
-            z.start_file("full_sha256.txt", zip::write::SimpleFileOptions::default()).unwrap();
+            z.start_file("full_sha256.txt", zip::write::SimpleFileOptions::default())
+                .unwrap();
             z.write_all(b"# header\nabc\n").unwrap();
-            z.start_file("readme.md", zip::write::SimpleFileOptions::default()).unwrap();
+            z.start_file("readme.md", zip::write::SimpleFileOptions::default())
+                .unwrap();
             z.write_all(b"x").unwrap();
             z.finish().unwrap();
         }
         let files = unzip_matching(buf.into_inner(), &[".txt"]).unwrap();
         assert_eq!(files, vec![b"# header\nabc\n".to_vec()]);
-        assert_eq!(unzip_matching(b"plain".to_vec(), &[".txt"]).unwrap(), vec![b"plain".to_vec()]);
+        assert_eq!(
+            unzip_matching(b"plain".to_vec(), &[".txt"]).unwrap(),
+            vec![b"plain".to_vec()]
+        );
     }
 
     #[test]
     fn stale_check() {
         assert!(UpdateState::default().is_stale());
-        let s = UpdateState { last_update: Some(Utc::now()), ..Default::default() };
+        let s = UpdateState {
+            last_update: Some(Utc::now()),
+            ..Default::default()
+        };
         assert!(!s.is_stale());
     }
 }

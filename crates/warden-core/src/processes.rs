@@ -47,6 +47,10 @@ pub fn terminate(pid: u32) -> Result<(), String> {
             .args(["-9", &pid.to_string()])
             .status()
             .map_err(|e| e.to_string())?;
-        if status.success() { Ok(()) } else { Err(format!("could not end process {pid}")) }
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("could not end process {pid}"))
+        }
     }
 }

@@ -51,7 +51,11 @@ pub fn enumerate() -> Vec<StartupEntry> {
 /// Checks on the entry itself (not the program it points to).
 pub fn check_entry(entry: &StartupEntry) -> Vec<Hit> {
     let mut hits = heuristics::analyze_command(&entry.command);
-    let suspicious = |d: String| Hit { severity: crate::model::Severity::Suspicious, check: "startup", detail: d };
+    let suspicious = |d: String| Hit {
+        severity: crate::model::Severity::Suspicious,
+        check: "startup",
+        detail: d,
+    };
     match entry.kind {
         StartupKind::Winlogon => {
             let cmd = entry.command.trim().trim_end_matches(',').to_ascii_lowercase();
@@ -78,7 +82,10 @@ pub fn check_entry(entry: &StartupEntry) -> Vec<Hit> {
             }
         }
         StartupKind::AppInitDlls if !entry.command.trim().is_empty() => {
-            hits.push(suspicious(format!("DLLs are injected into every program: {}", entry.command)));
+            hits.push(suspicious(format!(
+                "DLLs are injected into every program: {}",
+                entry.command
+            )));
         }
         _ => {}
     }
@@ -86,8 +93,15 @@ pub fn check_entry(entry: &StartupEntry) -> Vec<Hit> {
 }
 
 const LAUNCHERS: &[&str] = &[
-    "rundll32.exe", "regsvr32.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe",
-    "mshta.exe", "conhost.exe",
+    "rundll32.exe",
+    "regsvr32.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "wscript.exe",
+    "cscript.exe",
+    "mshta.exe",
+    "conhost.exe",
 ];
 
 /// Work out which files a command line will run. For launchers such as
@@ -98,7 +112,12 @@ pub fn command_targets(command: &str, exists: &dyn Fn(&std::path::Path) -> bool)
     let (first, rest) = split_first_path(&cmd, exists);
     if let Some(first) = first {
         // Split on both separators so Windows paths work on every platform.
-        let file_name = first.to_string_lossy().rsplit(['\\', '/']).next().unwrap_or("").to_ascii_lowercase();
+        let file_name = first
+            .to_string_lossy()
+            .rsplit(['\\', '/'])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
         let launcher = LAUNCHERS.contains(&file_name.as_str());
         out.push(first);
         if launcher {
@@ -187,7 +206,11 @@ fn split_first_path<'a>(cmd: &'a str, exists: &dyn Fn(&std::path::Path) -> bool)
             return (Some(p), &cmd[next..]);
         }
         let lower = candidate.to_ascii_lowercase();
-        if last_exe.is_none() && [".exe", ".dll", ".bat", ".cmd", ".ps1", ".vbs", ".js"].iter().any(|e| lower.ends_with(e)) {
+        if last_exe.is_none()
+            && [".exe", ".dll", ".bat", ".cmd", ".ps1", ".vbs", ".js"]
+                .iter()
+                .any(|e| lower.ends_with(e))
+        {
             last_exe = Some(next);
         }
         if next >= cmd.len() {
@@ -279,7 +302,9 @@ mod win {
         if let Some(rest) = location.strip_prefix(r"HKLM\") {
             Some((RegKey::predef(HKEY_LOCAL_MACHINE), rest))
         } else {
-            location.strip_prefix(r"HKCU\").map(|rest| (RegKey::predef(HKEY_CURRENT_USER), rest))
+            location
+                .strip_prefix(r"HKCU\")
+                .map(|rest| (RegKey::predef(HKEY_CURRENT_USER), rest))
         }
     }
 
@@ -356,7 +381,9 @@ mod win {
         let services = r"SYSTEM\CurrentControlSet\Services";
         if let Ok(key) = hklm.open_subkey_with_flags(services, KEY_READ) {
             for name in key.enum_keys().flatten() {
-                let Ok(svc) = key.open_subkey_with_flags(&name, KEY_READ) else { continue };
+                let Ok(svc) = key.open_subkey_with_flags(&name, KEY_READ) else {
+                    continue;
+                };
                 // Only Win32 services (own process 0x10 / shared 0x20); drivers are out of scope for v1.
                 let ty: u32 = svc.get_value("Type").unwrap_or(0);
                 if ty & 0x30 == 0 {
@@ -397,12 +424,20 @@ mod win {
             if !entry.file_type().is_file() {
                 continue;
             }
-            let Ok(bytes) = std::fs::read(entry.path()) else { continue };
+            let Ok(bytes) = std::fs::read(entry.path()) else {
+                continue;
+            };
             let text = decode_xml(&bytes);
-            let task_name = entry.path().strip_prefix(&root).map(|p| format!("\\{}", p.display())).unwrap_or_default();
+            let task_name = entry
+                .path()
+                .strip_prefix(&root)
+                .map(|p| format!("\\{}", p.display()))
+                .unwrap_or_default();
             for exec in text.split("<Exec>").skip(1) {
                 let exec = exec.split("</Exec>").next().unwrap_or("");
-                let Some(command) = xml_value(exec, "Command") else { continue };
+                let Some(command) = xml_value(exec, "Command") else {
+                    continue;
+                };
                 let args = xml_value(exec, "Arguments").unwrap_or_default();
                 let full = if command.contains(' ') && !command.starts_with('"') {
                     format!("\"{command}\" {args}")
@@ -446,7 +481,9 @@ mod win {
         match entry.kind {
             StartupKind::RunKey => {
                 let (hive, path) = root(&entry.location).ok_or("unknown registry hive")?;
-                let key = hive.open_subkey_with_flags(path, KEY_SET_VALUE).map_err(|e| e.to_string())?;
+                let key = hive
+                    .open_subkey_with_flags(path, KEY_SET_VALUE)
+                    .map_err(|e| e.to_string())?;
                 key.delete_value(&entry.name).map_err(|e| e.to_string())
             }
             StartupKind::ScheduledTask => {
@@ -454,11 +491,17 @@ mod win {
                     .args(["/Delete", "/TN", &entry.name, "/F"])
                     .status()
                     .map_err(|e| e.to_string())?;
-                if status.success() { Ok(()) } else { Err("schtasks could not delete the task".into()) }
+                if status.success() {
+                    Ok(())
+                } else {
+                    Err("schtasks could not delete the task".into())
+                }
             }
             StartupKind::Ifeo => {
                 let (hive, path) = root(&entry.location).ok_or("unknown registry hive")?;
-                let key = hive.open_subkey_with_flags(path, KEY_SET_VALUE).map_err(|e| e.to_string())?;
+                let key = hive
+                    .open_subkey_with_flags(path, KEY_SET_VALUE)
+                    .map_err(|e| e.to_string())?;
                 key.delete_value("Debugger").map_err(|e| e.to_string())
             }
             _ => Err("This kind of startup entry must be fixed manually".into()),
@@ -506,8 +549,14 @@ mod tests {
 
     #[test]
     fn launcher_argument_is_included() {
-        let ex = exists_in(&[r"C:\Windows\System32\rundll32.exe", r"C:\Users\x\AppData\Roaming\evil.dll"]);
-        let t = command_targets(r"C:\Windows\System32\rundll32.exe C:\Users\x\AppData\Roaming\evil.dll,Start", &ex);
+        let ex = exists_in(&[
+            r"C:\Windows\System32\rundll32.exe",
+            r"C:\Users\x\AppData\Roaming\evil.dll",
+        ]);
+        let t = command_targets(
+            r"C:\Windows\System32\rundll32.exe C:\Users\x\AppData\Roaming\evil.dll,Start",
+            &ex,
+        );
         assert_eq!(t.len(), 2);
         assert_eq!(t[1], PathBuf::from(r"C:\Users\x\AppData\Roaming\evil.dll"));
     }
@@ -520,14 +569,25 @@ mod tests {
 
     #[test]
     fn winlogon_shell_check() {
-        let ok = StartupEntry { kind: StartupKind::Winlogon, location: "x".into(), name: "Shell".into(), command: "explorer.exe".into() };
+        let ok = StartupEntry {
+            kind: StartupKind::Winlogon,
+            location: "x".into(),
+            name: "Shell".into(),
+            command: "explorer.exe".into(),
+        };
         assert!(check_entry(&ok).is_empty());
-        let bad = StartupEntry { command: "explorer.exe, C:\\Users\\Public\\x.exe".into(), ..ok };
+        let bad = StartupEntry {
+            command: "explorer.exe, C:\\Users\\Public\\x.exe".into(),
+            ..ok
+        };
         assert_eq!(check_entry(&bad).len(), 1);
     }
 
     #[test]
     fn env_expansion_keeps_unknown_vars() {
-        assert_eq!(expand_env("%WARDEN_SURELY_UNSET_VAR%\\a"), "%WARDEN_SURELY_UNSET_VAR%\\a");
+        assert_eq!(
+            expand_env("%WARDEN_SURELY_UNSET_VAR%\\a"),
+            "%WARDEN_SURELY_UNSET_VAR%\\a"
+        );
     }
 }

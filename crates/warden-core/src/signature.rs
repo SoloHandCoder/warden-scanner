@@ -123,7 +123,11 @@ mod win {
         let mut action: GUID = WINTRUST_ACTION_GENERIC_VERIFY_V2;
         unsafe {
             let code = WinVerifyTrust(HWND::default(), &mut action, data as *mut _ as *mut _);
-            let signer = if code == 0 { signer_name(data.hWVTStateData) } else { None };
+            let signer = if code == 0 {
+                signer_name(data.hWVTStateData)
+            } else {
+                None
+            };
             data.dwStateAction = WTD_STATEACTION_CLOSE;
             WinVerifyTrust(HWND::default(), &mut action, data as *mut _ as *mut _);
             (code, signer)
@@ -169,7 +173,10 @@ mod win {
                 if cat == 0 {
                     return None;
                 }
-                let mut info = CATALOG_INFO { cbStruct: size_of::<CATALOG_INFO>() as u32, ..Default::default() };
+                let mut info = CATALOG_INFO {
+                    cbStruct: size_of::<CATALOG_INFO>() as u32,
+                    ..Default::default()
+                };
                 let ok = CryptCATCatalogInfoFromContext(cat, &mut info, 0).is_ok();
                 let status = if ok {
                     let tag: Vec<u16> = hex::encode_upper(&hash).encode_utf16().chain([0]).collect();
@@ -189,7 +196,11 @@ mod win {
                     data.dwUnionChoice = WTD_CHOICE_CATALOG;
                     data.Anonymous.pCatalog = &mut cat_info;
                     let (code, signer) = run(&mut data);
-                    Some(if code == 0 { SignatureStatus::Signed { signer } } else { SignatureStatus::Invalid })
+                    Some(if code == 0 {
+                        SignatureStatus::Signed { signer }
+                    } else {
+                        SignatureStatus::Invalid
+                    })
                 } else {
                     None
                 };
