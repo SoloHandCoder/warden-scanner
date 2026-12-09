@@ -104,6 +104,12 @@ const LAUNCHERS: &[&str] = &[
     "conhost.exe",
 ];
 
+/// True for Windows programs that only launch other code (`rundll32.exe`,
+/// `powershell.exe`, ...). The code they load is the threat, not them.
+pub fn is_launcher_name(file_name: &str) -> bool {
+    LAUNCHERS.iter().any(|l| l.eq_ignore_ascii_case(file_name))
+}
+
 /// Work out which files a command line will run. For launchers such as
 /// `rundll32` or `wscript`, the DLL or script they load is included too.
 pub fn command_targets(command: &str, exists: &dyn Fn(&std::path::Path) -> bool) -> Vec<PathBuf> {
@@ -457,7 +463,7 @@ mod win {
 
     fn decode_xml(bytes: &[u8]) -> String {
         if let Some(body) = bytes.strip_prefix(&[0xFF, 0xFE]) {
-            let units: Vec<u16> = body.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let units: Vec<u16> = body.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
             String::from_utf16_lossy(&units)
         } else {
             String::from_utf8_lossy(bytes).into_owned()
@@ -482,8 +488,14 @@ mod win {
             StartupKind::RunKey => {
                 let (hive, path) = root(&entry.location).ok_or("unknown registry hive")?;
                 let key = hive
-                    .open_subkey_with_flags(path, KEY_SET_VALUE)
+                    .open_subkey_with_flags(path, KEY_SET_VALUE | KEY_QUERY_VALUE)
                     .map_err(|e| e.to_string())?;
+                // Only delete the value if it still runs what Warden scanned;
+                // a program may have re-registered the same name since.
+                let current: String = key.get_value(&entry.name).map_err(|e| e.to_string())?;
+                if current != entry.command {
+                    return Err("the startup entry changed since the scan; scan again".into());
+                }
                 key.delete_value(&entry.name).map_err(|e| e.to_string())
             }
             StartupKind::ScheduledTask => {

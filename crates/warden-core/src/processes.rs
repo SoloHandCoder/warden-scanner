@@ -8,6 +8,8 @@ pub struct ProcessInfo {
     pub pid: u32,
     pub name: String,
     pub exe: Option<PathBuf>,
+    /// When the process started, in seconds since the Unix epoch.
+    pub start_time: u64,
 }
 
 pub fn list() -> Vec<ProcessInfo> {
@@ -29,6 +31,7 @@ pub fn list() -> Vec<ProcessInfo> {
             pid: p.pid().as_u32(),
             name: p.name().to_string_lossy().into_owned(),
             exe: p.exe().map(|e| e.to_path_buf()),
+            start_time: p.start_time(),
         })
         .collect();
     out.sort_by_key(|p| p.pid);

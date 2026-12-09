@@ -76,7 +76,10 @@ pub fn enable_debug_privilege() -> bool {
                 Attributes: SE_PRIVILEGE_ENABLED,
             }],
         };
+        // The call "succeeds" even when the privilege was not granted, so the
+        // last error has to be checked too.
         AdjustTokenPrivileges(token.0, false, Some(&privileges), 0, None, None).is_ok()
+            && windows::Win32::Foundation::GetLastError() != windows::Win32::Foundation::ERROR_NOT_ALL_ASSIGNED
     }
 }
 

@@ -84,10 +84,7 @@ impl HashDb {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "hash database is truncated"));
         }
         let mut db = HashDb {
-            hashes: raw
-                .chunks_exact(32)
-                .map(|c| c.try_into().expect("chunk is 32 bytes"))
-                .collect(),
+            hashes: raw.as_chunks::<32>().0.to_vec(),
         };
         db.finish();
         Ok(db)

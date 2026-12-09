@@ -322,7 +322,12 @@ fn scan_startup(state: &State) {
         let hits = startup::check_entry(&entry);
         if !hits.is_empty() {
             let mut f = Finding::new(Severity::Suspicious, Category::Startup, "Suspicious.StartupEntry");
-            f.path = targets.first().cloned();
+            // Point at the code the entry runs, never at a Windows launcher
+            // such as rundll32.exe or powershell.exe.
+            f.path = targets
+                .iter()
+                .find(|t| !crate::quarantine::is_protected_system_file(t))
+                .cloned();
             f.details.push(entry.describe());
             for h in hits {
                 f.details.push(h.detail);

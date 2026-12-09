@@ -325,7 +325,7 @@ pub fn analyze_command(text: &str) -> Vec<Hit> {
 
 fn decode_utf16(data: &[u8]) -> Option<String> {
     let body = data.strip_prefix(&[0xFF, 0xFE])?;
-    let units: Vec<u16> = body.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let units: Vec<u16> = body.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
     Some(String::from_utf16_lossy(&units))
 }
 

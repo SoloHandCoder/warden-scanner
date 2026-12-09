@@ -99,7 +99,11 @@ mod win {
         match code {
             0 => SignatureStatus::Signed { signer },
             TRUST_E_NOSIGNATURE | TRUST_E_SUBJECT_FORM_UNKNOWN | TRUST_E_PROVIDER_UNKNOWN => {
-                verify_catalog(path).unwrap_or(SignatureStatus::Unsigned)
+                // Newer catalogs use SHA-256; older ones (some drivers and
+                // Windows components) still use SHA-1.
+                verify_catalog(path, windows::core::w!("SHA256"))
+                    .or_else(|| verify_catalog(path, windows::core::w!("SHA1")))
+                    .unwrap_or(SignatureStatus::Unsigned)
             }
             _ => SignatureStatus::Invalid,
         }
@@ -155,12 +159,12 @@ mod win {
     }
 
     /// Look the file's hash up in the system catalogs, and verify the catalog.
-    fn verify_catalog(path: &Path) -> Option<SignatureStatus> {
+    fn verify_catalog(path: &Path, algorithm: PCWSTR) -> Option<SignatureStatus> {
         let file = std::fs::File::open(path).ok()?;
         let hfile = HANDLE(file.as_raw_handle());
         unsafe {
             let mut admin: isize = 0;
-            CryptCATAdminAcquireContext2(&mut admin, None, windows::core::w!("SHA256"), None, None).ok()?;
+            CryptCATAdminAcquireContext2(&mut admin, None, algorithm, None, None).ok()?;
             let result = (|| {
                 let mut size: u32 = 0;
                 let _ = CryptCATAdminCalcHashFromFileHandle2(admin, hfile, &mut size, None, None);

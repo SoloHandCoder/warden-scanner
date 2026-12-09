@@ -70,6 +70,12 @@ pub fn quarantine_file_in(
     threat_name: &str,
     severity: Severity,
 ) -> Result<QuarantineItem, String> {
+    if is_protected_system_file(path) {
+        return Err(format!(
+            "{} is a Windows system program; Warden will not remove it",
+            path.display()
+        ));
+    }
     fs::create_dir_all(dir).map_err(|e| format!("cannot create quarantine folder: {e}"))?;
     let mut data = fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let sha = hex::encode(sha256_bytes(&data));
@@ -84,8 +90,6 @@ pub fn quarantine_file_in(
 
     let id = uuid::Uuid::new_v4().to_string();
     let (blob_path, meta_path) = item_paths(dir, &id);
-    fs::write(&blob_path, &blob).map_err(|e| format!("cannot write quarantine file: {e}"))?;
-
     #[cfg_attr(not(windows), allow(unused_mut))]
     let mut item = QuarantineItem {
         id,
@@ -99,40 +103,102 @@ pub fn quarantine_file_in(
         pending_reboot: false,
     };
 
+    // Write and flush both the encrypted copy and its metadata *before* the
+    // original is touched, so a failure can never lose the file.
+    let cleanup = || {
+        let _ = fs::remove_file(&blob_path);
+        let _ = fs::remove_file(&meta_path);
+    };
+    if let Err(e) = write_synced(&blob_path, &blob) {
+        cleanup();
+        return Err(format!("cannot write quarantine file: {e}"));
+    }
+    if let Err(e) = save_meta(&meta_path, &item) {
+        cleanup();
+        return Err(e);
+    }
+
+    // Malware often marks itself read-only, which blocks deletion.
+    if let Ok(meta) = fs::metadata(path) {
+        let mut perms = meta.permissions();
+        if perms.readonly() {
+            #[allow(clippy::permissions_set_readonly_false)]
+            perms.set_readonly(false);
+            let _ = fs::set_permissions(path, perms);
+        }
+    }
+
     if let Err(e) = fs::remove_file(path) {
         // Usually the file is in use. Ask Windows to delete it at restart.
         #[cfg(windows)]
         {
             if crate::winutil::delete_on_reboot(path).is_ok() {
                 item.pending_reboot = true;
-            } else {
-                let _ = fs::remove_file(&blob_path);
-                return Err(format!("cannot delete {} (is it running?): {e}", path.display()));
+                save_meta(&meta_path, &item)?;
+                return Ok(item);
             }
         }
-        #[cfg(not(windows))]
-        {
-            let _ = fs::remove_file(&blob_path);
-            return Err(format!("cannot delete {}: {e}", path.display()));
-        }
+        cleanup();
+        return Err(format!("cannot delete {} (is it running?): {e}", path.display()));
     }
-    save_meta(&meta_path, &item)?;
     Ok(item)
+}
+
+fn write_synced(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = fs::File::create(path)?;
+    f.write_all(data)?;
+    f.sync_all()
 }
 
 fn save_meta(path: &Path, item: &QuarantineItem) -> Result<(), String> {
     let json = serde_json::to_vec_pretty(item).map_err(|e| e.to_string())?;
-    fs::write(path, json).map_err(|e| format!("cannot write quarantine metadata: {e}"))
+    write_synced(path, &json).map_err(|e| format!("cannot write quarantine metadata: {e}"))
+}
+
+/// Windows' own programs (and the script/DLL launchers malware abuses) must
+/// never be quarantined: removing them can break Windows. Files in the
+/// Windows Temp folder are not protected, since malware is often dropped there.
+pub fn is_protected_system_file(path: &Path) -> bool {
+    let p = path.to_string_lossy().to_ascii_lowercase().replace('/', "\\");
+    let windir = std::env::var("SystemRoot")
+        .unwrap_or_else(|_| r"C:\Windows".into())
+        .to_ascii_lowercase();
+    let in_windows = p.starts_with(&format!("{windir}\\"));
+    let in_temp = p.starts_with(&format!("{windir}\\temp\\"));
+    let name = p.rsplit('\\').next().unwrap_or("");
+    (in_windows && !in_temp) || startup::is_launcher_name(name)
 }
 
 /// Handle a finding the way the user expects from "Quarantine":
-/// - file / process / startup findings: end the process (if any), remove the
-///   startup entry (if any), and quarantine the file;
+/// - file / process / startup findings: end the matching processes, quarantine
+///   the file, then remove the startup entry (if any);
 /// - memory findings: end the process only (the program file itself is often a
 ///   legitimate Windows program that was hijacked);
 /// - hosts findings: nothing is quarantined; the user should edit the hosts file.
 pub fn handle_finding(f: &Finding) -> ActionResult {
     handle_finding_in(&paths::quarantine_dir(), f)
+}
+
+/// End every running process whose program is `exe`. Processes are looked up
+/// now, not taken from the scan, so a reused process id can never end the
+/// wrong program.
+fn end_processes(exe: &Path, notes: &mut Vec<String>) {
+    let same = |p: &Path| {
+        if cfg!(windows) {
+            p.to_string_lossy().eq_ignore_ascii_case(&exe.to_string_lossy())
+        } else {
+            p == exe
+        }
+    };
+    for proc in crate::processes::list() {
+        if proc.exe.as_deref().is_some_and(same) {
+            match crate::processes::terminate(proc.pid) {
+                Ok(()) => notes.push(format!("ended {} (PID {})", proc.name, proc.pid)),
+                Err(e) => notes.push(format!("could not end PID {}: {e}", proc.pid)),
+            }
+        }
+    }
 }
 
 pub fn handle_finding_in(dir: &Path, f: &Finding) -> ActionResult {
@@ -145,16 +211,26 @@ pub fn handle_finding_in(dir: &Path, f: &Finding) -> ActionResult {
         item,
     };
 
-    if let Some(pid) = f.pid {
-        match crate::processes::terminate(pid) {
-            Ok(()) => notes.push(format!("ended process {pid}")),
-            Err(e) => notes.push(format!("could not end process {pid}: {e}")),
-        }
-    }
     match f.category {
         Category::Memory => {
-            let ok = notes.iter().any(|n| n.starts_with("ended"));
-            return result(ok, notes.join("; "), None);
+            // End only the exact process, and only if that PID still runs the
+            // same program it did during the scan.
+            let Some(pid) = f.pid else {
+                return result(false, "no process to end".into(), None);
+            };
+            let current = crate::processes::list().into_iter().find(|p| p.pid == pid);
+            let still_same = match (&current, &f.path) {
+                (Some(p), Some(path)) => p.exe.as_deref() == Some(path.as_path()),
+                (Some(_), None) => true,
+                (None, _) => false,
+            };
+            if !still_same {
+                return result(true, format!("process {pid} has already exited"), None);
+            }
+            return match crate::processes::terminate(pid) {
+                Ok(()) => result(true, format!("ended process {pid}"), None),
+                Err(e) => result(false, format!("could not end process {pid}: {e}"), None),
+            };
         }
         Category::Hosts => {
             return result(
@@ -169,46 +245,62 @@ pub fn handle_finding_in(dir: &Path, f: &Finding) -> ActionResult {
         _ => {}
     }
 
-    let mut removed_entry = None;
-    if let Some(entry) = &f.startup {
-        match startup::remove(entry) {
-            Ok(()) => {
-                notes.push("removed startup entry".into());
-                removed_entry = Some(entry.clone());
+    let mut item = None;
+    let mut file_ok = true;
+    if let Some(path) = &f.path {
+        if is_protected_system_file(path) {
+            notes.push(format!(
+                "{} is a Windows system program and was left alone",
+                path.display()
+            ));
+        } else {
+            end_processes(path, &mut notes);
+            if !path.exists() {
+                notes.push("file is already gone".into());
+            } else {
+                match quarantine_file_in(dir, path, &f.name, f.severity) {
+                    Ok(i) => {
+                        notes.insert(
+                            0,
+                            if i.pending_reboot {
+                                "quarantined (finishes at restart)".to_string()
+                            } else {
+                                "quarantined".to_string()
+                            },
+                        );
+                        item = Some(i);
+                    }
+                    Err(e) => {
+                        file_ok = false;
+                        notes.push(e);
+                    }
+                }
             }
-            Err(e) => notes.push(format!("startup entry not removed: {e}")),
         }
     }
 
-    let Some(path) = &f.path else {
-        return result(removed_entry.is_some(), notes.join("; "), None);
-    };
-    if !path.exists() {
-        notes.push("file is already gone".into());
-        return result(true, notes.join("; "), None);
-    }
-    match quarantine_file_in(dir, path, &f.name, f.severity) {
-        Ok(mut item) => {
-            if removed_entry.is_some() {
-                item.startup = removed_entry;
-                let (_, meta) = item_paths(dir, &item.id);
-                let _ = save_meta(&meta, &item);
+    // Remove the startup entry only after the file was dealt with, and record
+    // it in the quarantine item so a restore can put it back.
+    let mut entry_ok = true;
+    if let (Some(entry), true) = (&f.startup, file_ok) {
+        match startup::remove(entry) {
+            Ok(()) => {
+                notes.push("removed startup entry".into());
+                if let Some(i) = item.as_mut() {
+                    i.startup = Some(entry.clone());
+                    let (_, meta) = item_paths(dir, &i.id);
+                    let _ = save_meta(&meta, i);
+                }
             }
-            notes.insert(
-                0,
-                if item.pending_reboot {
-                    "quarantined (finishes at restart)".into()
-                } else {
-                    "quarantined".to_string()
-                },
-            );
-            result(true, notes.join("; "), Some(item))
-        }
-        Err(e) => {
-            notes.push(e);
-            result(false, notes.join("; "), None)
+            Err(e) => {
+                entry_ok = false;
+                notes.push(format!("startup entry not removed: {e}"));
+            }
         }
     }
+
+    let ok = file_ok && (entry_ok || item.is_some());
+    result(ok, notes.join("; "), item)
 }
 
 /// All quarantined items, newest first.
@@ -255,19 +347,42 @@ pub fn restore_in(dir: &Path, id: &str) -> Result<PathBuf, String> {
     keystream_xor(&key, &mut data);
 
     let original = item.original_path.clone().ok_or("original location unknown")?;
-    let mut target = original.clone();
-    if target.exists() {
-        let stem = original.file_stem().unwrap_or_default().to_string_lossy();
-        let ext = original
-            .extension()
-            .map(|e| format!(".{}", e.to_string_lossy()))
-            .unwrap_or_default();
-        target = original.with_file_name(format!("{stem} (restored){ext}"));
+    if item.pending_reboot && original.exists() {
+        return Err("Windows will finish removing this file at the next restart. Restart, then restore it.".into());
     }
-    if let Some(parent) = target.parent() {
+    if let Some(parent) = original.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    fs::write(&target, &data).map_err(|e| format!("cannot write {}: {e}", target.display()))?;
+    // Never overwrite an existing file: try "name.ext", then "name (restored).ext",
+    // "name (restored 2).ext", ...
+    let stem = original.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let ext = original
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    let mut target = original.clone();
+    let mut n = 1;
+    let mut file = loop {
+        match fs::OpenOptions::new().write(true).create_new(true).open(&target) {
+            Ok(f) => break f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && n < 1000 => {
+                let suffix = if n == 1 {
+                    " (restored)".to_string()
+                } else {
+                    format!(" (restored {n})")
+                };
+                target = original.with_file_name(format!("{stem}{suffix}{ext}"));
+                n += 1;
+            }
+            Err(e) => return Err(format!("cannot write {}: {e}", target.display())),
+        }
+    };
+    {
+        use std::io::Write;
+        file.write_all(&data)
+            .and_then(|_| file.sync_all())
+            .map_err(|e| format!("cannot write {}: {e}", target.display()))?;
+    }
     if let Some(entry) = &item.startup {
         let _ = startup::restore(entry);
     }
@@ -328,6 +443,36 @@ mod tests {
         let restored = restore_in(&qdir, &item.id).unwrap();
         assert_eq!(restored, work.path().join("a (restored).txt"));
         assert_eq!(fs::read(&file).unwrap(), b"new");
+
+        // A second restore of the same name must not overwrite the first.
+        let item = quarantine_file_in(&qdir, &file, "T", Severity::Suspicious).unwrap();
+        fs::write(&file, b"newer").unwrap();
+        let restored = restore_in(&qdir, &item.id).unwrap();
+        assert_eq!(restored, work.path().join("a (restored 2).txt"));
+        assert_eq!(fs::read(work.path().join("a (restored).txt")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn readonly_file_is_quarantined() {
+        let work = tempfile::tempdir().unwrap();
+        let qdir = work.path().join("q");
+        let file = work.path().join("ro.exe");
+        fs::write(&file, b"MZ").unwrap();
+        let mut perms = fs::metadata(&file).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&file, perms).unwrap();
+        quarantine_file_in(&qdir, &file, "T", Severity::Malware).unwrap();
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn system_launchers_are_protected() {
+        assert!(is_protected_system_file(Path::new(r"C:\Windows\System32\rundll32.exe")));
+        assert!(is_protected_system_file(Path::new(r"D:\tools\powershell.exe")));
+        assert!(!is_protected_system_file(Path::new(r"C:\Windows\Temp\dropper.exe")));
+        assert!(!is_protected_system_file(Path::new(
+            r"C:\Users\x\AppData\Roaming\evil.exe"
+        )));
     }
 
     #[test]

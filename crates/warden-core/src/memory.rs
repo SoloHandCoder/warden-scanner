@@ -148,6 +148,15 @@ mod win {
         (!buf.is_empty()).then_some(buf)
     }
 
+    /// The first 4 KB of a file (enough for the PE headers).
+    fn read_head(path: &std::path::Path) -> Option<Vec<u8>> {
+        use std::io::Read;
+        let mut buf = vec![0u8; 4096];
+        let n = std::fs::File::open(path).ok()?.read(&mut buf).ok()?;
+        buf.truncate(n);
+        Some(buf)
+    }
+
     fn modules(h: windows::Win32::Foundation::HANDLE) -> Vec<HMODULE> {
         let mut mods = vec![HMODULE::default(); 1024];
         let mut needed = 0u32;
@@ -203,10 +212,17 @@ mod win {
                 let mut info = MODULEINFO::default();
                 let ok = unsafe { K32GetModuleInformation(h.0, *main, &mut info, size_of::<MODULEINFO>() as u32) };
                 if ok.as_bool() {
-                    if let (Some(mem), Ok(disk)) = (read(h.0, info.lpBaseOfDll as usize, 4096), std::fs::read(exe)) {
+                    // Programs that update themselves replace their file while
+                    // running; only compare if the file is older than the process.
+                    let replaced = std::fs::metadata(exe)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .is_none_or(|t| t.as_secs() + 2 >= proc.start_time);
+                    let disk = if replaced { None } else { read_head(exe) };
+                    if let (Some(mem), Some(disk_head)) = (read(h.0, info.lpBaseOfDll as usize, 4096), disk) {
                         if mem.len() == 4096 {
-                            let disk_head = &disk[..disk.len().min(4096)];
-                            if let Some(detail) = compare_headers(&mem, disk_head) {
+                            if let Some(detail) = compare_headers(&mem, &disk_head) {
                                 hits.push(MemoryHit {
                                     pid: proc.pid,
                                     process: proc.name.clone(),
