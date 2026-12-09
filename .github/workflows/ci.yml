@@ -82,7 +82,14 @@ jobs:
           $files += Get-ChildItem target\release\bundle\msi\*.msi | ForEach-Object FullName
           Copy-Item target\release\warden.exe "warden-cli_${ver}_x64.exe"
           $files += (Resolve-Path "warden-cli_${ver}_x64.exe").Path
-          gh release create $tag @files --title "Warden $tag" --notes-file .github/release-notes.md
+          # The release may already exist if it was created on the GitHub website.
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --title "Warden $tag" --notes-file .github/release-notes.md
+          }
+          if ($LASTEXITCODE -ne 0) { throw "publishing the release failed" }
 
   linux:
     name: Linux tests (core)
